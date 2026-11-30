@@ -25,10 +25,11 @@
 - 2026-11-27: Iteration and tool-limit metrics now include estimated_cost_usd when tokens have been used, improving limit-to-spend correlation.
 - 2026-11-28: Tool-limit and iteration metrics now include estimated_cost_usd when tokens have been used (implementation completed), improving limit-to-spend correlation.
 - 2026-11-29: Truncation metric now includes estimated_cost_usd when tokens have been used, improving context-pressure-to-spend correlation.
+- 2026-11-30: Truncation metric now includes truncation_ratio (fraction of content removed) for better quantification of context pressure.
 
 ## Rationale
 
-Prevents runaway spend on long tool chains or repeated reflections while preserving partial useful output. The tool-call cap provides a second independent safety net even when token pricing estimates are imperfect. The configurable approaching signal and explicit metric events (budget, tool with cost, tool error with cost, tool timeout with cost, LLM retry with cost, reflection, truncation with cost, iteration with cost, and completion with cost) enable proactive HITL or alerting before a hard stop, and make successful outcomes, failures, retries, limits, context pressure, and actual costs measurable. Reflection is opt-in and budget-aware so quality improvements do not silently exceed limits. Per-agent tool budgets and reflection flags let higher-reasoning agents (strategy) use more tools or reflection without raising the global default. Reflection, truncation, iteration, completion, tool error, tool timeout, and retry metrics make the quality, context, loop-exhaustion, efficiency, reliability, and cost impact of the loop measurable.
+Prevents runaway spend on long tool chains or repeated reflections while preserving partial useful output. The tool-call cap provides a second independent safety net even when token pricing estimates are imperfect. The configurable approaching signal and explicit metric events (budget, tool with cost, tool error with cost, tool timeout with cost, LLM retry with cost, reflection, truncation with cost and ratio, iteration with cost, and completion with cost) enable proactive HITL or alerting before a hard stop, and make successful outcomes, failures, retries, limits, context pressure, and actual costs measurable. Reflection is opt-in and budget-aware so quality improvements do not silently exceed limits. Per-agent tool budgets and reflection flags let higher-reasoning agents (strategy) use more tools or reflection without raising the global default. Reflection, truncation, iteration, completion, tool error, tool timeout, and retry metrics make the quality, context, loop-exhaustion, efficiency, reliability, and cost impact of the loop measurable.
 
 ## Suggested Next Steps
 
@@ -49,8 +50,9 @@ Prevents runaway spend on long tool chains or repeated reflections while preserv
 15. Include estimated cost in LLM retry metric. **Done 2026-11-26**.
 16. Include estimated cost in iteration and tool-limit metrics. **Done 2026-11-27 / 2026-11-28** (implementation).
 17. Include estimated cost in truncation metric. **Done 2026-11-29**.
-18. Optional: surface approaching status to the review UI for human awareness.
-19. Add a quality eval for the reflection improvement.
+18. Include truncation_ratio in truncation metric. **Done 2026-11-30**.
+19. Optional: surface approaching status to the review UI for human awareness.
+20. Add a quality eval for the reflection improvement.
 
 ## References
 
