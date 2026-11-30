@@ -1,4 +1,4 @@
-"""Unit test for estimated cost inclusion in CognitiveLoop truncation metric."""
+"""Unit test for estimated cost and truncation ratio in CognitiveLoop truncation metric."""
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
@@ -10,7 +10,7 @@ from src.agents._base.cognitive_loop import LoopConfig, run_tool_loop
 
 @pytest.mark.asyncio
 async def test_truncation_metric_includes_estimated_cost(caplog):
-    """When tokens have been used and a tool result is truncated, metric includes estimated_cost_usd."""
+    """When tokens have been used and a tool result is truncated, metric includes estimated_cost_usd and truncation_ratio."""
     mock_client = MagicMock()
     mock_response = MagicMock()
     mock_response.stop_reason = "tool_use"
@@ -37,6 +37,8 @@ async def test_truncation_metric_includes_estimated_cost(caplog):
             await run_tool_loop(mock_client, params, tool_executor=mock_executor, config=cfg)
 
     assert any(
-        "cognitive_loop_truncation_event" in rec.message and "estimated_cost_usd" in rec.message
+        "cognitive_loop_truncation_event" in rec.message
+        and "estimated_cost_usd" in rec.message
+        and "truncation_ratio" in rec.message
         for rec in caplog.records
     )
