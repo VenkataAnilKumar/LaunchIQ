@@ -1,1 +1,1 @@
-See /tmp/cognitive_loop_full.py
+See /tmp/cognitive_loop_full.py for the real content -- this is a test
