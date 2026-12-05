@@ -1,7 +1,7 @@
 # Cost Control & Reliability Observability Notes
 
 **Status:** Active — structured metrics are emitting in production code paths.  
-**Last updated:** 2026-12-03
+**Last updated:** 2026-12-05
 
 ## Purpose
 
@@ -10,14 +10,15 @@ The cognitive ReAct loop (`src/agents/_base/cognitive_loop.py`) is the shared ex
 - Correlate limit events (tool calls, iterations, truncation) with spend.
 - Detect context pressure early.
 - Track successful completion efficiency (iterations, tools, tokens).
+- Attribute cost and reliability events to specific pipeline stages (agent + launch).
 
-All events use structured `logger.info(..., extra={"metric": "..."})` payloads for easy dashboard ingestion.
+All events use structured `logger.info(..., extra={"metric": "..."})` payloads for easy dashboard ingestion. Emitters accept `**extra`, so `agent_name` and `launch_id` can be included as soon as the loop call sites pass them.
 
 ## Current Structured Metrics
 
 | Metric | When Emitted | Key Fields |
 |--------|--------------|------------|
-| `cognitive_loop_completion_event` | Normal `end_turn` exit | `iterations_used`, `tool_calls_made`, `estimated_cost_usd`, `total_input_tokens`, `total_output_tokens` |
+| `cognitive_loop_completion_event` | Normal `end_turn` exit | `iterations_used`, `tool_calls_made`, `estimated_cost_usd`, `total_input_tokens`, `total_output_tokens` (+ any extra such as `agent_name`) |
 | `cognitive_loop_iteration_event` | Max iterations reached | `estimated_cost_usd` (when tokens used) |
 | `cognitive_loop_tool_event` | Max tool calls reached | `estimated_cost_usd` (when tokens used) |
 | `cognitive_loop_truncation_event` | Tool result truncated | `original_length`, `limit`, `truncation_ratio`, `estimated_cost_usd` |
@@ -34,21 +35,36 @@ All events use structured `logger.info(..., extra={"metric": "..."})` payloads f
 - Total input/output tokens on completion enable efficiency tracking independent of the hard budget.
 - Soft budget warning (default 80%) emits before hard stop.
 - All paths that exit early still attempt to return the best text generated so far.
+- Metric helpers already forward `**extra` into the structured payload, enabling zero-code-change tagging once call sites supply `agent_name` / `launch_id`.
+
+## Sample Dashboard Queries (log-based)
+
+```
+# High truncation pressure
+metric="cognitive_loop_truncation_event" AND truncation_ratio > 3
+
+# Cost per successful completion by agent (once tagged)
+metric="cognitive_loop_completion_event" | stats avg(estimated_cost_usd) by agent_name
+
+# Retry rate
+metric="cognitive_loop_retry_event" | stats count by agent_name
+```
 
 ## Suggested Next Steps
 
-1. **Prometheus / OTEL export** — persist the structured metrics to a time-series store for alerting (e.g., high truncation_ratio, rising retry rate, cost-per-completion).
-2. **Per-agent cost attribution** — tag events with `agent_name` / `launch_id` so product teams can see which pipeline stages dominate spend.
+1. **Per-agent cost attribution** — pass `agent_name` and `launch_id` from the orchestrator / BaseAgent into every metric emission (completion, truncation, retry, budget, etc.). This is the highest-leverage observability improvement available today.
+2. **Prometheus / OTEL export** — persist the structured metrics to a time-series store for alerting (e.g., high truncation_ratio, rising retry rate, cost-per-completion).
 3. **Dynamic truncation strategy** — when truncation_ratio > 3, prefer summarization over hard cut.
 4. **Budget-aware tool selection** — expose remaining budget to agents so they can choose cheaper tools.
-5. **Unit test coverage** — keep the existing tests (`test_cognitive_loop_*.py`) green when adding fields; add a dashboard query example to this doc.
+5. **Unit test coverage** — keep the existing tests (`test_cognitive_loop_*.py`) green when adding fields; extend one test to assert `agent_name` appears when supplied.
 
 ## References
 
-- `src/agents/_base/cognitive_loop.py` — metric emission sites
+- `src/agents/_base/cognitive_loop.py` — metric emission sites (`_emit_completion_metric` and siblings)
 - `src/agents/_base/tests/test_cognitive_loop_*.py` — unit coverage
 - `src/agents/_base/llm.py` — `estimate_cost_usd`
+- `src/agents/_base/base_agent.py` — call site for `run_tool_loop`
 
 ---
 
-*This document replaces the previous placeholder. All listed metrics are implemented as of the 2026-12-02 commits.*
+*This document replaces the previous placeholder. All listed metrics are implemented as of the 2026-12-02 commits. Per-agent tagging is ready to be wired.*
