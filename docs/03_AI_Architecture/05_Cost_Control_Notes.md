@@ -1,7 +1,7 @@
 # Cost Control & Reliability Observability Notes
 
 **Status:** Active — structured metrics are emitting in production code paths.  
-**Last updated:** 2026-12-05
+**Last updated:** 2026-12-06
 
 ## Purpose
 
@@ -49,6 +49,21 @@ metric="cognitive_loop_completion_event" | stats avg(estimated_cost_usd) by agen
 # Retry rate
 metric="cognitive_loop_retry_event" | stats count by agent_name
 ```
+
+## 2026-12-06 Status
+
+Metric emitters (`_emit_*` helpers) already accept `**extra` and merge it into the structured payload. The highest-leverage next code change is to pass `agent_name=self.config.agent_id` (and `launch_id` when available) from `BaseAgent._call_with_tools` into `run_tool_loop` so every completion, truncation, retry, and budget event is automatically attributed. Once `run_tool_loop` forwards the extra dict to the emitters, dashboards can group cost and reliability by pipeline stage with zero further changes.
+
+Sample wiring sketch (to be applied when full loop source is under edit):
+
+```python
+# in BaseAgent._call_with_tools
+extra = {"agent_name": self.config.agent_id}
+# optionally: extra["launch_id"] = payload.get("launch_id")
+return await run_tool_loop(..., metric_extra=extra)
+```
+
+Unit tests can be extended by asserting `getattr(rec, "agent_name", None) == "strategy_agent"` when the extra is supplied.
 
 ## Suggested Next Steps
 
