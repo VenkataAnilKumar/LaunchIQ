@@ -1,7 +1,7 @@
 # Cost Control & Reliability Observability Notes
 
 **Status:** Active — structured metrics are emitting in production code paths.  
-**Last updated:** 2026-12-06
+**Last updated:** 2026-12-07
 
 ## Purpose
 
@@ -46,28 +46,35 @@ metric="cognitive_loop_truncation_event" AND truncation_ratio > 3
 # Cost per successful completion by agent (once tagged)
 metric="cognitive_loop_completion_event" | stats avg(estimated_cost_usd) by agent_name
 
-# Retry rate
+# Retry rate by agent
 metric="cognitive_loop_retry_event" | stats count by agent_name
+
+# Budget soft-warning frequency
+metric="cognitive_loop_budget_event" AND threshold="soft" | stats count by agent_name
+
+# Efficiency: tokens per completion
+metric="cognitive_loop_completion_event" | stats avg(total_input_tokens + total_output_tokens) by agent_name
 ```
 
-## 2026-12-06 Status
+## 2026-12-07 Status
 
-Metric emitters (`_emit_*` helpers) already accept `**extra` and merge it into the structured payload. The highest-leverage next code change is to pass `agent_name=self.config.agent_id` (and `launch_id` when available) from `BaseAgent._call_with_tools` into `run_tool_loop` so every completion, truncation, retry, and budget event is automatically attributed. Once `run_tool_loop` forwards the extra dict to the emitters, dashboards can group cost and reliability by pipeline stage with zero further changes.
+Metric emitters (`_emit_*` helpers) already accept `**extra` and merge it into the structured payload. The highest-leverage next code change is to pass `agent_name=self.config.agent_id` (and `launch_id` when available) from `BaseAgent._call_with_tools` into `run_tool_loop` so every completion, truncation, retry, and budget event is automatically attributed.
 
-Sample wiring sketch (to be applied when full loop source is under edit):
+**Ready-to-apply wiring sketch** (zero further emitter changes once supplied):
 
 ```python
 # in BaseAgent._call_with_tools
 extra = {"agent_name": self.config.agent_id}
-# optionally: extra["launch_id"] = payload.get("launch_id")
+if "launch_id" in (payload or {}):  # when payload is in scope
+    extra["launch_id"] = payload.get("launch_id")
 return await run_tool_loop(..., metric_extra=extra)
 ```
 
-Unit tests can be extended by asserting `getattr(rec, "agent_name", None) == "strategy_agent"` when the extra is supplied.
+Once the loop forwards `metric_extra` to every `_emit_*` call, dashboards can group cost and reliability by pipeline stage immediately. Unit tests can assert `getattr(rec, "agent_name", None) == expected` when the extra is supplied.
 
 ## Suggested Next Steps
 
-1. **Per-agent cost attribution** — pass `agent_name` and `launch_id` from the orchestrator / BaseAgent into every metric emission (completion, truncation, retry, budget, etc.). This is the highest-leverage observability improvement available today.
+1. **Per-agent cost attribution** — apply the wiring sketch above so `agent_name` and `launch_id` appear on every metric. This is the highest-leverage observability improvement available today.
 2. **Prometheus / OTEL export** — persist the structured metrics to a time-series store for alerting (e.g., high truncation_ratio, rising retry rate, cost-per-completion).
 3. **Dynamic truncation strategy** — when truncation_ratio > 3, prefer summarization over hard cut.
 4. **Budget-aware tool selection** — expose remaining budget to agents so they can choose cheaper tools.
@@ -82,4 +89,4 @@ Unit tests can be extended by asserting `getattr(rec, "agent_name", None) == "st
 
 ---
 
-*This document replaces the previous placeholder. All listed metrics are implemented as of the 2026-12-02 commits. Per-agent tagging is ready to be wired.*
+*This document replaces the previous placeholder. All listed metrics are implemented as of the 2026-12-02 commits. Per-agent tagging is ready to be wired (2026-12-07).*
