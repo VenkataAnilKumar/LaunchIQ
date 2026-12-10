@@ -1,7 +1,7 @@
 # Cost Control & Reliability Observability Notes
 
-**Status:** Active — full cognitive loop restored; structured metrics are emitting in production code paths.  
-**Last updated:** 2026-12-09
+**Status:** Active — full cognitive loop restored; per-agent attribution wired for agent_name.  
+**Last updated:** 2026-12-10
 
 ## Purpose
 
@@ -18,15 +18,15 @@ All events use structured `logger.info(..., extra={"metric": "..."})` payloads f
 
 | Metric | When Emitted | Key Fields |
 |--------|--------------|------------|
-| `cognitive_loop_completion_event` | Normal `end_turn` exit or early stop | `iterations_used`, `tool_calls_made`, `estimated_cost_usd`, `total_input_tokens`, `total_output_tokens` (+ any extra such as `agent_name`) |
-| `cognitive_loop_iteration_event` | Max iterations reached | `estimated_cost_usd` (when tokens used) |
-| `cognitive_loop_tool_event` | Max tool calls reached | `estimated_cost_usd` (when tokens used) |
-| `cognitive_loop_truncation_event` | Tool result truncated | `original_length`, `limit`, `truncation_ratio`, `estimated_cost_usd` |
-| `cognitive_loop_retry_event` | LLM API retry | `estimated_cost_usd` (when tokens used) |
-| `cognitive_loop_tool_error_event` | Tool execution error | `estimated_cost_usd` (when tokens used) |
-| `cognitive_loop_tool_timeout_event` | Tool timeout | `estimated_cost_usd` (when tokens used) |
-| `cognitive_loop_reflection_event` | Reflection pass run | Token accounting |
-| `cognitive_loop_budget_event` | Soft/hard budget thresholds | Cost so far, `budget_status` |
+| `cognitive_loop_completion_event` | Normal `end_turn` exit or early stop | `iterations_used`, `tool_calls_made`, `estimated_cost_usd`, `total_input_tokens`, `total_output_tokens`, `agent_name` (+ any extra such as `launch_id`) |
+| `cognitive_loop_iteration_event` | Max iterations reached | `estimated_cost_usd` (when tokens used), `agent_name` |
+| `cognitive_loop_tool_event` | Max tool calls reached | `estimated_cost_usd` (when tokens used), `agent_name` |
+| `cognitive_loop_truncation_event` | Tool result truncated | `original_length`, `limit`, `truncation_ratio`, `estimated_cost_usd`, `agent_name` |
+| `cognitive_loop_retry_event` | LLM API retry | `estimated_cost_usd` (when tokens used), `agent_name` |
+| `cognitive_loop_tool_error_event` | Tool execution error | `estimated_cost_usd` (when tokens used), `agent_name` |
+| `cognitive_loop_tool_timeout_event` | Tool timeout | `estimated_cost_usd` (when tokens used), `agent_name` |
+| `cognitive_loop_reflection_event` | Reflection pass run | Token accounting, `agent_name` |
+| `cognitive_loop_budget_event` | Soft/hard budget thresholds | Cost so far, `budget_status`, `agent_name` |
 
 ## Implementation Notes
 
@@ -36,15 +36,16 @@ All events use structured `logger.info(..., extra={"metric": "..."})` payloads f
 - Total input/output tokens on completion enable efficiency tracking independent of the hard budget.
 - Soft budget warning (default 80%) emits before hard stop.
 - All paths that exit early still attempt to return the best text generated so far.
-- Metric helpers already forward `**extra` into the structured payload, enabling zero-code-change tagging once call sites supply `agent_name` / `launch_id`.
+- Metric helpers already forward `**extra` into the structured payload.
+- **2026-12-10:** `BaseAgent._call_with_tools` now supplies `metric_extra={"agent_name": self.config.agent_id}` so every event is automatically attributed by agent. Dashboards can group by `agent_name` immediately.
 
 ## Sample Dashboard Queries (log-based)
 
 ```
-# High truncation pressure
-metric="cognitive_loop_truncation_event" AND truncation_ratio > 3
+# High truncation pressure by agent
+metric="cognitive_loop_truncation_event" AND truncation_ratio > 3 | stats count by agent_name
 
-# Cost per successful completion by agent (once tagged)
+# Cost per successful completion by agent
 metric="cognitive_loop_completion_event" | stats avg(estimated_cost_usd) by agent_name
 
 # Retry rate by agent
@@ -57,37 +58,25 @@ metric="cognitive_loop_budget_event" AND budget_status="approaching" | stats cou
 metric="cognitive_loop_completion_event" | stats avg(total_input_tokens + total_output_tokens) by agent_name
 ```
 
-## 2026-12-09 Status
+## 2026-12-10 Status
 
-Full cognitive loop implementation restored. Metric emitters (`_emit_*` helpers) already accept `**extra` and merge it into the structured payload. The highest-leverage next code change is to pass `agent_name=self.config.agent_id` (and `launch_id` when available) from `BaseAgent._call_with_tools` into `run_tool_loop` so every completion, truncation, retry, and budget event is automatically attributed.
-
-**Ready-to-apply wiring sketch** (zero further emitter changes once supplied):
-
-```python
-# in BaseAgent._call_with_tools
-extra = {"agent_name": self.config.agent_id}
-if "launch_id" in (payload or {}):  # when payload is in scope
-    extra["launch_id"] = payload.get("launch_id")
-return await run_tool_loop(..., metric_extra=extra)
-```
-
-Once the loop forwards `metric_extra` to every `_emit_*` call, dashboards can group cost and reliability by pipeline stage immediately. Unit tests can assert `getattr(rec, "agent_name", None) == expected` when the extra is supplied.
+Per-agent attribution for `agent_name` is now live. Every structured metric emitted from the cognitive loop (when called via BaseAgent) includes the agent identifier. The remaining follow-up is to thread `launch_id` through when available in the payload (requires a small signature extension or context passing in the agent run methods).
 
 ## Suggested Next Steps
 
-1. **Per-agent cost attribution** — apply the wiring sketch above so `agent_name` and `launch_id` appear on every metric. This is the highest-leverage observability improvement available today.
+1. **Launch-level attribution** — extend the metric_extra path so `launch_id` is included when the calling agent has it in scope. Enables cost/reliability grouping per launch as well as per agent.
 2. **Prometheus / OTEL export** — persist the structured metrics to a time-series store for alerting (e.g., high truncation_ratio, rising retry rate, cost-per-completion).
 3. **Dynamic truncation strategy** — when truncation_ratio > 3, prefer summarization over hard cut.
 4. **Budget-aware tool selection** — expose remaining budget to agents so they can choose cheaper tools.
-5. **Unit test coverage** — keep the existing tests (`test_cognitive_loop_*.py`) green when adding fields; extend one test to assert `agent_name` appears when supplied.
+5. **Unit test coverage** — extend one existing cognitive loop or base agent test to assert `agent_name` appears in the structured extra when the loop is invoked through BaseAgent.
 
 ## References
 
-- `src/agents/_base/cognitive_loop.py` — metric emission sites (`_emit_completion_metric` and siblings) and full loop
+- `src/agents/_base/cognitive_loop.py` — metric emission sites (`_emit_*` helpers) and full loop; accepts `metric_extra`
 - `src/agents/_base/tests/test_cognitive_loop_*.py` — unit coverage
 - `src/agents/_base/llm.py` — `estimate_cost_usd`
-- `src/agents/_base/base_agent.py` — call site for `run_tool_loop`
+- `src/agents/_base/base_agent.py` — call site for `run_tool_loop` (now supplies agent_name)
 
 ---
 
-*This document replaces the previous placeholder. Full loop restored 2026-12-09. Per-agent tagging is ready to be wired.*
+*This document replaces the previous placeholder. Full loop restored 2026-12-09. Per-agent tagging for agent_name wired 2026-12-10.*

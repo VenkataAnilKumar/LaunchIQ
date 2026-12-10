@@ -176,8 +176,12 @@ class BaseAgent(abc.ABC):
         params = self._make_api_params(messages)
         params.update(param_overrides)
         params["_max_iterations"] = cfg.max_iterations
+        # Per-agent attribution for all cognitive loop structured metrics
+        metric_extra = {"agent_name": self.config.agent_id}
         try:
-            return await run_tool_loop(self.client, params, tool_executor, config=cfg)
+            return await run_tool_loop(
+                self.client, params, tool_executor, config=cfg, metric_extra=metric_extra
+            )
         finally:
             self._input_tokens += cfg.total_input_tokens
             self._output_tokens += cfg.total_output_tokens
