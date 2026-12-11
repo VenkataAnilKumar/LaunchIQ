@@ -1,7 +1,7 @@
 # Cost Control & Reliability Observability Notes
 
-**Status:** Active — full cognitive loop restored; per-agent attribution wired for agent_name.  
-**Last updated:** 2026-12-10
+**Status:** Active — full cognitive loop restored; per-agent attribution wired for agent_name; optional launch_id support added.  
+**Last updated:** 2026-12-11
 
 ## Purpose
 
@@ -38,6 +38,7 @@ All events use structured `logger.info(..., extra={"metric": "..."})` payloads f
 - All paths that exit early still attempt to return the best text generated so far.
 - Metric helpers already forward `**extra` into the structured payload.
 - **2026-12-10:** `BaseAgent._call_with_tools` now supplies `metric_extra={"agent_name": self.config.agent_id}` so every event is automatically attributed by agent. Dashboards can group by `agent_name` immediately.
+- **2026-12-11:** BaseAgent now merges optional `self._metric_extra` (set by concrete agents from payload, e.g. `{"launch_id": ...}`) into the metric extras. AudienceInsightAgent demonstrates the pattern. Enables per-launch grouping with zero further emitter changes.
 
 ## Sample Dashboard Queries (log-based)
 
@@ -47,6 +48,9 @@ metric="cognitive_loop_truncation_event" AND truncation_ratio > 3 | stats count 
 
 # Cost per successful completion by agent
 metric="cognitive_loop_completion_event" | stats avg(estimated_cost_usd) by agent_name
+
+# Cost per launch (when launch_id is present)
+metric="cognitive_loop_completion_event" | stats avg(estimated_cost_usd) by launch_id
 
 # Retry rate by agent
 metric="cognitive_loop_retry_event" | stats count by agent_name
@@ -58,25 +62,26 @@ metric="cognitive_loop_budget_event" AND budget_status="approaching" | stats cou
 metric="cognitive_loop_completion_event" | stats avg(total_input_tokens + total_output_tokens) by agent_name
 ```
 
-## 2026-12-10 Status
+## 2026-12-11 Status
 
-Per-agent attribution for `agent_name` is now live. Every structured metric emitted from the cognitive loop (when called via BaseAgent) includes the agent identifier. The remaining follow-up is to thread `launch_id` through when available in the payload (requires a small signature extension or context passing in the agent run methods).
+Per-agent attribution for `agent_name` is live. Optional `launch_id` attribution is now supported: concrete agents can set `self._metric_extra = {"launch_id": payload.get("launch_id")}` before calling the loop. AudienceInsightAgent is updated as the reference implementation. Other agents can adopt the same one-line pattern.
 
 ## Suggested Next Steps
 
-1. **Launch-level attribution** — extend the metric_extra path so `launch_id` is included when the calling agent has it in scope. Enables cost/reliability grouping per launch as well as per agent.
+1. **Adopt launch_id in remaining agents** — apply the same `self._metric_extra` pattern in market, strategy, content, and analytics agents.
 2. **Prometheus / OTEL export** — persist the structured metrics to a time-series store for alerting (e.g., high truncation_ratio, rising retry rate, cost-per-completion).
 3. **Dynamic truncation strategy** — when truncation_ratio > 3, prefer summarization over hard cut.
 4. **Budget-aware tool selection** — expose remaining budget to agents so they can choose cheaper tools.
-5. **Unit test coverage** — extend one existing cognitive loop or base agent test to assert `agent_name` appears in the structured extra when the loop is invoked through BaseAgent.
+5. **Unit test coverage** — extend a base agent or cognitive loop test to assert `launch_id` appears in the structured extra when set on the instance.
 
 ## References
 
 - `src/agents/_base/cognitive_loop.py` — metric emission sites (`_emit_*` helpers) and full loop; accepts `metric_extra`
 - `src/agents/_base/tests/test_cognitive_loop_*.py` — unit coverage
 - `src/agents/_base/llm.py` — `estimate_cost_usd`
-- `src/agents/_base/base_agent.py` — call site for `run_tool_loop` (now supplies agent_name)
+- `src/agents/_base/base_agent.py` — call site for `run_tool_loop` (now supplies agent_name + optional launch_id)
+- `src/agents/audience_insight/agent.py` — reference for setting `_metric_extra` from payload
 
 ---
 
-*This document replaces the previous placeholder. Full loop restored 2026-12-09. Per-agent tagging for agent_name wired 2026-12-10.*
+*This document replaces the previous placeholder. Full loop restored 2026-12-09. Per-agent tagging for agent_name wired 2026-12-10. Optional launch_id support added 2026-12-11.*

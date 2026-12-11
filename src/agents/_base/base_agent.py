@@ -71,6 +71,8 @@ class BaseAgent(abc.ABC):
         self.context_builder = ContextBuilder()
         self.validator = OutputValidator()
         self._logger = logging.getLogger(f"agent.{config.agent_id}")
+        # Optional extra fields (e.g. launch_id) for cognitive loop metrics
+        self._metric_extra: dict[str, Any] = {}
 
     @property
     def client(self) -> Any:
@@ -176,8 +178,10 @@ class BaseAgent(abc.ABC):
         params = self._make_api_params(messages)
         params.update(param_overrides)
         params["_max_iterations"] = cfg.max_iterations
-        # Per-agent attribution for all cognitive loop structured metrics
+        # Per-agent + optional launch-level attribution for all cognitive loop structured metrics
         metric_extra = {"agent_name": self.config.agent_id}
+        if isinstance(self._metric_extra, dict) and self._metric_extra:
+            metric_extra.update(self._metric_extra)
         try:
             return await run_tool_loop(
                 self.client, params, tool_executor, config=cfg, metric_extra=metric_extra

@@ -32,6 +32,13 @@ class AudienceInsightAgent(BaseAgent):
 		return AudienceInsightOutput
 
 	async def run(self, payload: dict[str, Any]) -> AgentResult:
+		# Optional launch-level attribution for cognitive loop metrics
+		launch_id = payload.get("launch_id")
+		if launch_id:
+			self._metric_extra = {"launch_id": launch_id}
+		else:
+			self._metric_extra = {}
+
 		prior_outputs = payload.get("prior_outputs", {}) or {}
 		market_data = prior_outputs.get("market_intelligence", {})
 
