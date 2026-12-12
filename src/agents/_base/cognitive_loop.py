@@ -10,6 +10,7 @@ Production reliability features:
 - Structured budget metric events for dashboarding
 - Structured tool-call metric events for dashboarding (includes estimated cost when available)
 - Structured tool error metric events for dashboarding (includes estimated cost when available)
+- Structured tool success metric events for dashboarding (includes result size)
 - Structured tool timeout metric events for dashboarding (includes estimated cost when available)
 - Structured LLM retry metric events for dashboarding (includes estimated cost when available)
 - Structured reflection metric events for dashboarding
@@ -153,6 +154,25 @@ def _emit_tool_error_metric(
     if estimated_cost_usd is not None:
         payload["estimated_cost_usd"] = estimated_cost_usd
     logger.info("cognitive_loop_tool_error_event tool=%s", tool_name, extra=payload)
+
+
+def _emit_tool_success_metric(
+    tool_name: str, result_chars: int, estimated_cost_usd: float | None = None, **extra: Any
+) -> None:
+    payload = {
+        "metric": "cognitive_loop_tool_success_event",
+        "tool_name": tool_name,
+        "result_chars": result_chars,
+        **extra,
+    }
+    if estimated_cost_usd is not None:
+        payload["estimated_cost_usd"] = estimated_cost_usd
+    logger.info(
+        "cognitive_loop_tool_success_event tool=%s result_chars=%d",
+        tool_name,
+        result_chars,
+        extra=payload,
+    )
 
 
 def _truncate_tool_result(result: Any, limit: int | None = None) -> Any:
@@ -319,6 +339,13 @@ async def run_tool_loop(
                     else:
                         result = await tool_executor(name, tool_input)
                 result = _truncate_tool_result(result, cfg.tool_result_char_limit)
+                # Success metric with size of (possibly truncated) result
+                try:
+                    serialized = json.dumps(result) if not isinstance(result, str) else result
+                    result_chars = len(serialized)
+                except Exception:
+                    result_chars = len(str(result))
+                _emit_tool_success_metric(name, result_chars, cfg.estimated_cost_usd, **extra)
             except Exception as exc:
                 err_msg = str(exc)
                 _emit_tool_error_metric(name, err_msg, cfg.estimated_cost_usd, **extra)
