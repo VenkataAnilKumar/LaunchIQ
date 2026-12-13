@@ -1,7 +1,7 @@
 # Cost Control & Reliability Observability Notes
 
-**Status:** Active — full cognitive loop restored; per-agent attribution wired for agent_name; optional launch_id support added.  
-**Last updated:** 2026-12-11
+**Status:** Active — full cognitive loop restored; per-agent attribution wired for agent_name; optional launch_id support added and adopted across all pipeline agents.  
+**Last updated:** 2026-12-13
 
 ## Purpose
 
@@ -39,6 +39,7 @@ All events use structured `logger.info(..., extra={"metric": "..."})` payloads f
 - Metric helpers already forward `**extra` into the structured payload.
 - **2026-12-10:** `BaseAgent._call_with_tools` now supplies `metric_extra={"agent_name": self.config.agent_id}` so every event is automatically attributed by agent. Dashboards can group by `agent_name` immediately.
 - **2026-12-11:** BaseAgent now merges optional `self._metric_extra` (set by concrete agents from payload, e.g. `{"launch_id": ...}`) into the metric extras. AudienceInsightAgent demonstrates the pattern. Enables per-launch grouping with zero further emitter changes.
+- **2026-12-13:** The launch_id pattern is now adopted in all remaining pipeline agents (market_intelligence, launch_strategy, content_generation, analytics_feedback). Full per-launch attribution is available across the pipeline.
 
 ## Sample Dashboard Queries (log-based)
 
@@ -62,17 +63,16 @@ metric="cognitive_loop_budget_event" AND budget_status="approaching" | stats cou
 metric="cognitive_loop_completion_event" | stats avg(total_input_tokens + total_output_tokens) by agent_name
 ```
 
-## 2026-12-11 Status
+## 2026-12-13 Status
 
-Per-agent attribution for `agent_name` is live. Optional `launch_id` attribution is now supported: concrete agents can set `self._metric_extra = {"launch_id": payload.get("launch_id")}` before calling the loop. AudienceInsightAgent is updated as the reference implementation. Other agents can adopt the same one-line pattern.
+Per-agent attribution for `agent_name` is live. Optional `launch_id` attribution is now supported and adopted in every pipeline agent. Concrete agents set `self._metric_extra = {"launch_id": payload.get("launch_id")}` before calling the loop. Dashboards can group by both `agent_name` and `launch_id` immediately.
 
 ## Suggested Next Steps
 
-1. **Adopt launch_id in remaining agents** — apply the same `self._metric_extra` pattern in market, strategy, content, and analytics agents.
-2. **Prometheus / OTEL export** — persist the structured metrics to a time-series store for alerting (e.g., high truncation_ratio, rising retry rate, cost-per-completion).
-3. **Dynamic truncation strategy** — when truncation_ratio > 3, prefer summarization over hard cut.
-4. **Budget-aware tool selection** — expose remaining budget to agents so they can choose cheaper tools.
-5. **Unit test coverage** — extend a base agent or cognitive loop test to assert `launch_id` appears in the structured extra when set on the instance.
+1. **Prometheus / OTEL export** — persist the structured metrics to a time-series store for alerting (e.g., high truncation_ratio, rising retry rate, cost-per-completion).
+2. **Dynamic truncation strategy** — when truncation_ratio > 3, prefer summarization over hard cut.
+3. **Budget-aware tool selection** — expose remaining budget to agents so they can choose cheaper tools.
+4. **Unit test coverage** — extend a base agent or cognitive loop test to assert `launch_id` appears in the structured extra when set on the instance.
 
 ## References
 
@@ -80,8 +80,8 @@ Per-agent attribution for `agent_name` is live. Optional `launch_id` attribution
 - `src/agents/_base/tests/test_cognitive_loop_*.py` — unit coverage
 - `src/agents/_base/llm.py` — `estimate_cost_usd`
 - `src/agents/_base/base_agent.py` — call site for `run_tool_loop` (now supplies agent_name + optional launch_id)
-- `src/agents/audience_insight/agent.py` — reference for setting `_metric_extra` from payload
+- `src/agents/*/agent.py` — all pipeline agents now set `_metric_extra` from payload launch_id
 
 ---
 
-*This document replaces the previous placeholder. Full loop restored 2026-12-09. Per-agent tagging for agent_name wired 2026-12-10. Optional launch_id support added 2026-12-11.*
+*This document replaces the previous placeholder. Full loop restored 2026-12-09. Per-agent tagging for agent_name wired 2026-12-10. Optional launch_id support added 2026-12-11. Adopted across all agents 2026-12-13.*

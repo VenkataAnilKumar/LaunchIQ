@@ -72,6 +72,13 @@ class MarketIntelligenceAgent(BaseAgent):
 		return MarketIntelligenceOutput
 
 	async def run(self, payload: dict[str, Any]) -> AgentResult:
+		# Optional launch-level attribution for cognitive loop metrics
+		launch_id = payload.get("launch_id")
+		if launch_id:
+			self._metric_extra = {"launch_id": launch_id}
+		else:
+			self._metric_extra = {}
+
 		user_msg = (
 			"Generate market intelligence JSON for this launch brief:\n"
 			f"{self._brief_block(payload)}"

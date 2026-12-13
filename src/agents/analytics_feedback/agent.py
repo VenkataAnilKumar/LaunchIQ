@@ -38,6 +38,13 @@ class AnalyticsFeedbackAgent(BaseAgent):
 		Without measurements there is nothing honest to analyze, so this refuses instead of
 		inventing performance numbers (the GA4 connector is not implemented yet).
 		"""
+		# Optional launch-level attribution for cognitive loop metrics
+		launch_id = payload.get("launch_id")
+		if launch_id:
+			self._metric_extra = {"launch_id": launch_id}
+		else:
+			self._metric_extra = {}
+
 		metrics = payload.get("metrics")
 		if not isinstance(metrics, dict) or not metrics:
 			raise AgentError(
