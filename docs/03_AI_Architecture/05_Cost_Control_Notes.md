@@ -1,7 +1,7 @@
 # Cost Control & Reliability Observability Notes
 
-**Status:** Active — full cognitive loop restored; per-agent attribution wired for agent_name; optional launch_id support added and adopted across all pipeline agents; tool success metric covered by unit test.  
-**Last updated:** 2026-12-14
+**Status:** Active — full cognitive loop restored; per-agent attribution wired for agent_name; optional launch_id support added and adopted across all pipeline agents; tool success metric covered by unit test; launch_id propagation covered by unit test.  
+**Last updated:** 2026-12-15
 
 ## Purpose
 
@@ -43,6 +43,7 @@ All events use structured `logger.info(..., extra={"metric": "..."})` payloads f
 - **2026-12-11:** BaseAgent now merges optional `self._metric_extra` (set by concrete agents from payload, e.g. `{"launch_id": ...}`) into the metric extras. AudienceInsightAgent demonstrates the pattern. Enables per-launch grouping with zero further emitter changes.
 - **2026-12-13:** The launch_id pattern is now adopted in all remaining pipeline agents (market_intelligence, launch_strategy, content_generation, analytics_feedback). Full per-launch attribution is available across the pipeline.
 - **2026-12-14:** Added unit test coverage for `cognitive_loop_tool_success_event` (tool_name + result_chars). The event was already emitted; the test and documentation table entry complete the observability surface.
+- **2026-12-15:** Added unit test coverage verifying that `launch_id` (and `agent_name`) from `metric_extra` appear in the structured completion metric payload. Confirms end-to-end attribution wiring.
 
 ## Sample Dashboard Queries (log-based)
 
@@ -69,25 +70,25 @@ metric="cognitive_loop_budget_event" AND budget_status="approaching" | stats cou
 metric="cognitive_loop_completion_event" | stats avg(total_input_tokens + total_output_tokens) by agent_name
 ```
 
-## 2026-12-14 Status
+## 2026-12-15 Status
 
-Per-agent attribution for `agent_name` is live. Optional `launch_id` attribution is now supported and adopted in every pipeline agent. Concrete agents set `self._metric_extra = {"launch_id": payload.get("launch_id")}` before calling the loop. Dashboards can group by both `agent_name` and `launch_id` immediately. Tool success metric is now covered by a unit test and listed in the metric table.
+Per-agent attribution for `agent_name` is live. Optional `launch_id` attribution is now supported and adopted in every pipeline agent. Concrete agents set `self._metric_extra = {"launch_id": payload.get("launch_id")}` before calling the loop. Dashboards can group by both `agent_name` and `launch_id` immediately. Tool success metric is covered by a unit test. Launch_id propagation through metric_extra is now covered by a unit test.
 
 ## Suggested Next Steps
 
 1. **Prometheus / OTEL export** — persist the structured metrics to a time-series store for alerting (e.g., high truncation_ratio, rising retry rate, cost-per-completion, tool error rate).
 2. **Dynamic truncation strategy** — when truncation_ratio > 3, prefer summarization over hard cut.
 3. **Budget-aware tool selection** — expose remaining budget to agents so they can choose cheaper tools.
-4. **Unit test coverage** — extend a base agent or cognitive loop test to assert `launch_id` appears in the structured extra when set on the instance (success metric coverage added today).
+4. **Unit test coverage** — extend a base agent or cognitive loop test to assert `launch_id` appears in the structured extra when set on the instance (success metric coverage added 2026-12-14; launch_id propagation coverage added 2026-12-15).
 
 ## References
 
 - `src/agents/_base/cognitive_loop.py` — metric emission sites (`_emit_*` helpers) and full loop; accepts `metric_extra`
-- `src/agents/_base/tests/test_cognitive_loop_*.py` — unit coverage (including new tool success test)
+- `src/agents/_base/tests/test_cognitive_loop_*.py` — unit coverage (including tool success and launch_id tests)
 - `src/agents/_base/llm.py` — `estimate_cost_usd`
 - `src/agents/_base/base_agent.py` — call site for `run_tool_loop` (now supplies agent_name + optional launch_id)
 - `src/agents/*/agent.py` — all pipeline agents now set `_metric_extra` from payload launch_id
 
 ---
 
-*This document replaces the previous placeholder. Full loop restored 2026-12-09. Per-agent tagging for agent_name wired 2026-12-10. Optional launch_id support added 2026-12-11. Adopted across all agents 2026-12-13. Tool success metric documented and unit-tested 2026-12-14.*
+*This document replaces the previous placeholder. Full loop restored 2026-12-09. Per-agent tagging for agent_name wired 2026-12-10. Optional launch_id support added 2026-12-11. Adopted across all agents 2026-12-13. Tool success metric documented and unit-tested 2026-12-14. Launch_id propagation unit-tested 2026-12-15.*
