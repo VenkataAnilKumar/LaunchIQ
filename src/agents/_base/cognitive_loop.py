@@ -16,7 +16,7 @@ Production reliability features:
 - Structured reflection metric events for dashboarding
 - Structured truncation metric events for dashboarding (includes estimated cost and truncation_ratio when available)
 - Structured iteration metric events for dashboarding (includes estimated cost when available)
-- Structured completion metric events for dashboarding (includes estimated cost and total input/output tokens when used)
+- Structured completion metric events for dashboarding (includes estimated cost, total input/output tokens, and tool_success_ratio when used)
 """
 from __future__ import annotations
 
@@ -47,6 +47,7 @@ class LoopConfig:
     total_output_tokens: int = 0
     estimated_cost_usd: float = 0.0
     tool_calls_made: int = 0
+    tool_success_count: int = 0
 
 
 class CognitiveLoop:
@@ -57,6 +58,7 @@ class CognitiveLoop:
 def _emit_completion_metric(
     iterations_used: int,
     tool_calls_made: int,
+    tool_success_ratio: float | None = None,
     estimated_cost_usd: float | None = None,
     total_input_tokens: int | None = None,
     total_output_tokens: int | None = None,
@@ -68,6 +70,8 @@ def _emit_completion_metric(
         "tool_calls_made": tool_calls_made,
         **extra,
     }
+    if tool_success_ratio is not None:
+        payload["tool_success_ratio"] = round(tool_success_ratio, 4)
     if estimated_cost_usd is not None:
         payload["estimated_cost_usd"] = estimated_cost_usd
     if total_input_tokens is not None:
@@ -76,6 +80,9 @@ def _emit_completion_metric(
         payload["total_output_tokens"] = total_output_tokens
     log_msg = "cognitive_loop_completion_event iterations=%d tool_calls=%d"
     log_args: list[Any] = [iterations_used, tool_calls_made]
+    if tool_success_ratio is not None:
+        log_msg += " tool_success_ratio=%.3f"
+        log_args.append(tool_success_ratio)
     if estimated_cost_usd is not None:
         log_msg += " estimated_cost_usd=%.4f"
         log_args.append(estimated_cost_usd)
@@ -299,12 +306,17 @@ async def run_tool_loop(
 
         last_text = "".join(text_parts).strip() or last_text
 
+        success_ratio = (
+            cfg.tool_success_count / cfg.tool_calls_made if cfg.tool_calls_made else None
+        )
+
         if stop_reason == "end_turn" or not tool_uses:
             # Normal completion
             final_text = await _maybe_reflect(client, last_text, cfg, **extra)
             _emit_completion_metric(
                 iterations_used=iterations,
                 tool_calls_made=cfg.tool_calls_made,
+                tool_success_ratio=success_ratio,
                 estimated_cost_usd=cfg.estimated_cost_usd if cfg.estimated_cost_usd else None,
                 total_input_tokens=cfg.total_input_tokens or None,
                 total_output_tokens=cfg.total_output_tokens or None,
@@ -346,6 +358,7 @@ async def run_tool_loop(
                 except Exception:
                     result_chars = len(str(result))
                 _emit_tool_success_metric(name, result_chars, cfg.estimated_cost_usd, **extra)
+                cfg.tool_success_count += 1
             except Exception as exc:
                 err_msg = str(exc)
                 _emit_tool_error_metric(name, err_msg, cfg.estimated_cost_usd, **extra)
@@ -365,6 +378,9 @@ async def run_tool_loop(
         messages.append({"role": "user", "content": tool_results})
 
     # Max iterations or early exit
+    success_ratio = (
+        cfg.tool_success_count / cfg.tool_calls_made if cfg.tool_calls_made else None
+    )
     logger.info(
         "cognitive_loop_iteration_event max_iterations or early stop",
         extra={
@@ -377,6 +393,7 @@ async def run_tool_loop(
     _emit_completion_metric(
         iterations_used=iterations,
         tool_calls_made=cfg.tool_calls_made,
+        tool_success_ratio=success_ratio,
         estimated_cost_usd=cfg.estimated_cost_usd if cfg.estimated_cost_usd else None,
         total_input_tokens=cfg.total_input_tokens or None,
         total_output_tokens=cfg.total_output_tokens or None,
