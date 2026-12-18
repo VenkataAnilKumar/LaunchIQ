@@ -16,7 +16,7 @@ Production reliability features:
 - Structured reflection metric events for dashboarding
 - Structured truncation metric events for dashboarding (includes estimated cost and truncation_ratio when available)
 - Structured iteration metric events for dashboarding (includes estimated cost when available)
-- Structured completion metric events for dashboarding (includes estimated cost, total input/output tokens, and tool_success_ratio when used)
+- Structured completion metric events for dashboarding (includes estimated cost, total input/output tokens, tool_success_ratio, and tool_success_count when used)
 """
 from __future__ import annotations
 
@@ -59,6 +59,7 @@ def _emit_completion_metric(
     iterations_used: int,
     tool_calls_made: int,
     tool_success_ratio: float | None = None,
+    tool_success_count: int | None = None,
     estimated_cost_usd: float | None = None,
     total_input_tokens: int | None = None,
     total_output_tokens: int | None = None,
@@ -72,6 +73,8 @@ def _emit_completion_metric(
     }
     if tool_success_ratio is not None:
         payload["tool_success_ratio"] = round(tool_success_ratio, 4)
+    if tool_success_count is not None:
+        payload["tool_success_count"] = tool_success_count
     if estimated_cost_usd is not None:
         payload["estimated_cost_usd"] = estimated_cost_usd
     if total_input_tokens is not None:
@@ -83,6 +86,9 @@ def _emit_completion_metric(
     if tool_success_ratio is not None:
         log_msg += " tool_success_ratio=%.3f"
         log_args.append(tool_success_ratio)
+    if tool_success_count is not None:
+        log_msg += " tool_success_count=%d"
+        log_args.append(tool_success_count)
     if estimated_cost_usd is not None:
         log_msg += " estimated_cost_usd=%.4f"
         log_args.append(estimated_cost_usd)
@@ -317,6 +323,7 @@ async def run_tool_loop(
                 iterations_used=iterations,
                 tool_calls_made=cfg.tool_calls_made,
                 tool_success_ratio=success_ratio,
+                tool_success_count=cfg.tool_success_count if cfg.tool_calls_made else None,
                 estimated_cost_usd=cfg.estimated_cost_usd if cfg.estimated_cost_usd else None,
                 total_input_tokens=cfg.total_input_tokens or None,
                 total_output_tokens=cfg.total_output_tokens or None,
@@ -394,6 +401,7 @@ async def run_tool_loop(
         iterations_used=iterations,
         tool_calls_made=cfg.tool_calls_made,
         tool_success_ratio=success_ratio,
+        tool_success_count=cfg.tool_success_count if cfg.tool_calls_made else None,
         estimated_cost_usd=cfg.estimated_cost_usd if cfg.estimated_cost_usd else None,
         total_input_tokens=cfg.total_input_tokens or None,
         total_output_tokens=cfg.total_output_tokens or None,
