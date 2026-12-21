@@ -163,6 +163,10 @@ def _emit_completion(
     total_tools = len(tool_calls)
     ratio = (tool_success_count / total_tools) if total_tools else 1.0
 
+    # Average tool duration for latency observability
+    durations = [t.get("duration_seconds", 0.0) for t in tool_calls if isinstance(t.get("duration_seconds"), (int, float))]
+    avg_duration = sum(durations) / len(durations) if durations else 0.0
+
     extra = {
         "metric": "cognitive_loop_completion_event",
         "iterations_used": iterations,
@@ -170,6 +174,7 @@ def _emit_completion(
         "tool_success_count": tool_success_count,
         "tool_error_count": tool_error_count,
         "tool_success_ratio": round(ratio, 4),
+        "avg_tool_duration_seconds": round(avg_duration, 3),
     }
     if estimated_cost is not None:
         extra["estimated_cost_usd"] = round(estimated_cost, 6)
@@ -178,12 +183,13 @@ def _emit_completion(
 
     logger.info(
         "cognitive_loop_completion_event iterations=%d tool_calls=%d tool_success_count=%d "
-        "tool_error_count=%d tool_success_ratio=%.3f estimated_cost_usd=%s",
+        "tool_error_count=%d tool_success_ratio=%.3f avg_tool_duration_seconds=%.3f estimated_cost_usd=%s",
         iterations,
         total_tools,
         tool_success_count,
         tool_error_count,
         ratio,
+        avg_duration,
         estimated_cost,
         extra=extra,
     )
