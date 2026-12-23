@@ -175,6 +175,9 @@ def _emit_completion(
         p50_duration = p90_duration = durations[0]
     else:
         p50_duration = p90_duration = 0.0
+    # Min/max for absolute range / outlier observability
+    min_duration = min(durations) if durations else 0.0
+    max_duration = max(durations) if durations else 0.0
 
     extra = {
         "metric": "cognitive_loop_completion_event",
@@ -186,6 +189,8 @@ def _emit_completion(
         "avg_tool_duration_seconds": round(avg_duration, 3),
         "p50_tool_duration_seconds": round(p50_duration, 3),
         "p90_tool_duration_seconds": round(p90_duration, 3),
+        "min_tool_duration_seconds": round(min_duration, 3),
+        "max_tool_duration_seconds": round(max_duration, 3),
     }
     if estimated_cost is not None:
         extra["estimated_cost_usd"] = round(estimated_cost, 6)
@@ -195,7 +200,8 @@ def _emit_completion(
     logger.info(
         "cognitive_loop_completion_event iterations=%d tool_calls=%d tool_success_count=%d "
         "tool_error_count=%d tool_success_ratio=%.3f avg_tool_duration_seconds=%.3f "
-        "p50_tool_duration_seconds=%.3f p90_tool_duration_seconds=%.3f estimated_cost_usd=%s",
+        "p50_tool_duration_seconds=%.3f p90_tool_duration_seconds=%.3f "
+        "min_tool_duration_seconds=%.3f max_tool_duration_seconds=%.3f estimated_cost_usd=%s",
         iterations,
         total_tools,
         tool_success_count,
@@ -204,6 +210,8 @@ def _emit_completion(
         avg_duration,
         p50_duration,
         p90_duration,
+        min_duration,
+        max_duration,
         estimated_cost,
         extra=extra,
     )
