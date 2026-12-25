@@ -1,4 +1,4 @@
-"""Unit test for min/max tool duration metrics in cognitive loop completion event."""
+"""Unit test for range_tool_duration_seconds in cognitive loop completion event."""
 from __future__ import annotations
 
 import asyncio
@@ -11,9 +11,8 @@ from agents._base.cognitive_loop import run_tool_loop, LoopConfig
 
 @pytest.mark.asyncio
 async def test_completion_metric_includes_duration_range(caplog):
-    """Completion event includes min and max tool duration when tools are called."""
+    """Completion event includes range of tool durations when tools are called."""
     mock_client = MagicMock()
-    # Simulate one tool-use response then end
     tool_response = MagicMock()
     tool_response.stop_reason = "tool_use"
     tool_response.content = [
@@ -44,15 +43,9 @@ async def test_completion_metric_includes_duration_range(caplog):
     assert metric_recs, "Expected completion metric"
     rec = metric_recs[0]
 
-    min_d = getattr(rec, "min_tool_duration_seconds", None)
-    max_d = getattr(rec, "max_tool_duration_seconds", None)
-    if min_d is None:
-        assert "min_tool_duration_seconds=" in rec.message
+    range_d = getattr(rec, "range_tool_duration_seconds", None)
+    if range_d is None:
+        assert "range_tool_duration_seconds=" in rec.message
     else:
-        assert isinstance(min_d, (int, float))
-        assert min_d >= 0
-    if max_d is None:
-        assert "max_tool_duration_seconds=" in rec.message
-    else:
-        assert isinstance(max_d, (int, float))
-        assert max_d >= 0
+        assert isinstance(range_d, (int, float))
+        assert range_d >= 0
