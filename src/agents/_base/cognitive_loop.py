@@ -2,7 +2,7 @@
 
 Restored production implementation with full tool orchestration, truncation,
 retries, budget checks, and structured observability metrics including the
-new range_tool_duration_seconds (max - min).
+new mad_tool_duration_seconds (median absolute deviation).
 """
 from __future__ import annotations
 
@@ -162,6 +162,7 @@ async def run_tool_loop(
     max_d = max(durations) if durations else 0.0
     std_d = statistics.stdev(durations) if len(durations) > 1 else 0.0
     range_d = max_d - min_d
+    mad_d = statistics.median([abs(d - p50) for d in durations]) if durations else 0.0
 
     extra = {
         "iterations_used": iterations,
@@ -176,6 +177,7 @@ async def run_tool_loop(
         "max_tool_duration_seconds": round(max_d, 4),
         "std_tool_duration_seconds": round(std_d, 4),
         "range_tool_duration_seconds": round(range_d, 4),
+        "mad_tool_duration_seconds": round(mad_d, 4),
         **cfg.metric_extra,
     }
     logger.info("cognitive_loop_completion_event", extra=extra)
