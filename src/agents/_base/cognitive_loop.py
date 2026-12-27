@@ -2,7 +2,7 @@
 
 Restored production implementation with full tool orchestration, truncation,
 retries, budget checks, and structured observability metrics including the
-new mad_tool_duration_seconds (median absolute deviation).
+new kurtosis_tool_duration_seconds (excess kurtosis).
 """
 from __future__ import annotations
 
@@ -52,6 +52,19 @@ def _truncate_tool_result(result: Any, limit: int = 4000) -> Any:
             "kept": kept,
         }
     return text[:limit] + "\n[... truncated]"
+
+
+def _excess_kurtosis(vals: list[float]) -> float:
+    """Compute excess kurtosis (Fisher's). Returns 0.0 for n < 4 or zero variance."""
+    n = len(vals)
+    if n < 4:
+        return 0.0
+    mean = statistics.mean(vals)
+    m2 = sum((x - mean) ** 2 for x in vals) / n
+    if m2 <= 0:
+        return 0.0
+    m4 = sum((x - mean) ** 4 for x in vals) / n
+    return (m4 / (m2 ** 2)) - 3.0
 
 
 async def run_tool_loop(
@@ -163,6 +176,7 @@ async def run_tool_loop(
     std_d = statistics.stdev(durations) if len(durations) > 1 else 0.0
     range_d = max_d - min_d
     mad_d = statistics.median([abs(d - p50) for d in durations]) if durations else 0.0
+    kurt_d = _excess_kurtosis(durations)
 
     extra = {
         "iterations_used": iterations,
@@ -178,6 +192,7 @@ async def run_tool_loop(
         "std_tool_duration_seconds": round(std_d, 4),
         "range_tool_duration_seconds": round(range_d, 4),
         "mad_tool_duration_seconds": round(mad_d, 4),
+        "kurtosis_tool_duration_seconds": round(kurt_d, 4),
         **cfg.metric_extra,
     }
     logger.info("cognitive_loop_completion_event", extra=extra)
