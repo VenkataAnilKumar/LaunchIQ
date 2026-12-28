@@ -2,7 +2,7 @@
 
 Restored production implementation with full tool orchestration, truncation,
 retries, budget checks, and structured observability metrics including the
-new kurtosis_tool_duration_seconds (excess kurtosis).
+new skew_tool_duration_seconds and cv_tool_duration_seconds.
 """
 from __future__ import annotations
 
@@ -177,6 +177,8 @@ async def run_tool_loop(
     range_d = max_d - min_d
     mad_d = statistics.median([abs(d - p50) for d in durations]) if durations else 0.0
     kurt_d = _excess_kurtosis(durations)
+    skew_d = ((avg_d - p50) / std_d) if std_d > 0 else 0.0
+    cv_d = (std_d / avg_d) if avg_d > 0 else 0.0
 
     extra = {
         "iterations_used": iterations,
@@ -193,6 +195,8 @@ async def run_tool_loop(
         "range_tool_duration_seconds": round(range_d, 4),
         "mad_tool_duration_seconds": round(mad_d, 4),
         "kurtosis_tool_duration_seconds": round(kurt_d, 4),
+        "skew_tool_duration_seconds": round(skew_d, 4),
+        "cv_tool_duration_seconds": round(cv_d, 4),
         **cfg.metric_extra,
     }
     logger.info("cognitive_loop_completion_event", extra=extra)
