@@ -2,7 +2,7 @@
 
 Restored production implementation with full tool orchestration, truncation,
 retries, budget checks, and structured observability metrics including the
-new skew_tool_duration_seconds and cv_tool_duration_seconds.
+new skew, CV and geometric mean tool duration metrics.
 """
 from __future__ import annotations
 
@@ -179,6 +179,12 @@ async def run_tool_loop(
     kurt_d = _excess_kurtosis(durations)
     skew_d = ((avg_d - p50) / std_d) if std_d > 0 else 0.0
     cv_d = (std_d / avg_d) if avg_d > 0 else 0.0
+    # Geometric mean for positive durations
+    try:
+        positive_d = [d for d in durations if d > 0]
+        geom_d = statistics.geometric_mean(positive_d) if positive_d else 0.0
+    except (statistics.StatisticsError, ValueError):
+        geom_d = 0.0
 
     extra = {
         "iterations_used": iterations,
@@ -197,6 +203,7 @@ async def run_tool_loop(
         "kurtosis_tool_duration_seconds": round(kurt_d, 4),
         "skew_tool_duration_seconds": round(skew_d, 4),
         "cv_tool_duration_seconds": round(cv_d, 4),
+        "geom_tool_duration_seconds": round(geom_d, 4),
         **cfg.metric_extra,
     }
     logger.info("cognitive_loop_completion_event", extra=extra)
