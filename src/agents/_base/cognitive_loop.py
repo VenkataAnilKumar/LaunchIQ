@@ -2,7 +2,7 @@
 
 Restored production implementation with full tool orchestration, truncation,
 retries, budget checks, and structured observability metrics including the
-new skew, CV and geometric mean tool duration metrics.
+new skew, CV, geometric mean and harmonic mean tool duration metrics.
 """
 from __future__ import annotations
 
@@ -185,6 +185,12 @@ async def run_tool_loop(
         geom_d = statistics.geometric_mean(positive_d) if positive_d else 0.0
     except (statistics.StatisticsError, ValueError):
         geom_d = 0.0
+    # Harmonic mean for positive durations (rate-oriented)
+    try:
+        positive_h = [d for d in durations if d > 0]
+        harm_d = statistics.harmonic_mean(positive_h) if positive_h else 0.0
+    except (statistics.StatisticsError, ValueError):
+        harm_d = 0.0
 
     extra = {
         "iterations_used": iterations,
@@ -204,6 +210,7 @@ async def run_tool_loop(
         "skew_tool_duration_seconds": round(skew_d, 4),
         "cv_tool_duration_seconds": round(cv_d, 4),
         "geom_tool_duration_seconds": round(geom_d, 4),
+        "harmonic_tool_duration_seconds": round(harm_d, 4),
         **cfg.metric_extra,
     }
     logger.info("cognitive_loop_completion_event", extra=extra)
