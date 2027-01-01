@@ -2,7 +2,7 @@
 
 Restored production implementation with full tool orchestration, truncation,
 retries, budget checks, and structured observability metrics including the
-new skew, CV, geometric mean and harmonic mean tool duration metrics.
+new skew, CV, geometric mean, harmonic mean and mode tool duration metrics.
 """
 from __future__ import annotations
 
@@ -65,6 +65,16 @@ def _excess_kurtosis(vals: list[float]) -> float:
         return 0.0
     m4 = sum((x - mean) ** 4 for x in vals) / n
     return (m4 / (m2 ** 2)) - 3.0
+
+
+def _safe_mode(vals: list[float]) -> float:
+    """Return the mode (most common value) or 0.0 if multimodal or empty."""
+    if not vals:
+        return 0.0
+    try:
+        return float(statistics.mode(vals))
+    except statistics.StatisticsError:
+        return 0.0
 
 
 async def run_tool_loop(
@@ -191,6 +201,8 @@ async def run_tool_loop(
         harm_d = statistics.harmonic_mean(positive_h) if positive_h else 0.0
     except (statistics.StatisticsError, ValueError):
         harm_d = 0.0
+    # Mode for durations
+    mode_d = _safe_mode(durations)
 
     extra = {
         "iterations_used": iterations,
@@ -211,6 +223,7 @@ async def run_tool_loop(
         "cv_tool_duration_seconds": round(cv_d, 4),
         "geom_tool_duration_seconds": round(geom_d, 4),
         "harmonic_tool_duration_seconds": round(harm_d, 4),
+        "mode_tool_duration_seconds": round(mode_d, 4),
         **cfg.metric_extra,
     }
     logger.info("cognitive_loop_completion_event", extra=extra)
